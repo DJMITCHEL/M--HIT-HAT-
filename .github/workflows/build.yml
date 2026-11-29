@@ -1,1 +1,12 @@
+name: Build M-HAT VST3
 
+on:
+  push:
+    branches:
+      - principal
+
+  pull_request:
+    branches:
+      - principal
+
+  workflow_dispatch:
