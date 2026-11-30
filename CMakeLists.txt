@@ -73,4 +73,11 @@ if(NOT MHAT_ONLY_TESTS)
             juce::juce_recommended_config_flags
             juce::juce_recommended_lto_flags
             juce::juce_recommended_warning_flags)
-endif()
+endif()cmake_minimum_required(VERSION .)
+project(MyProject)
+
+# Añadir la ruta de inclusión
+target_include_directories(MyTarget PRIVATE ${CMAKE_SOURCE_DIR}/Processing)
+
+# Añadir los archivos fuente
+add_executable(MyTarget main.cpp Trigger.h AudioEngine.cpp SampleManager.cpp MidiPatternEditor.cpp PluginProcessor.cpp PluginEditor.cpp)
