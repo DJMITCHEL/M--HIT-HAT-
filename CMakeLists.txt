@@ -73,7 +73,7 @@ if(NOT MHAT_ONLY_TESTS)
             juce::juce_recommended_config_flags
             juce::juce_recommended_lto_flags
             juce::juce_recommended_warning_flags)
-endif()cmake_minimum_required(VERSION .)
+cmake_minimum_required(VERSION .)
 project(MyProject)
 
 # Añadir la ruta de inclusión
