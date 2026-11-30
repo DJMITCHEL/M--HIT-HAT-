@@ -25,12 +25,44 @@ namespace mhat
         float pan = 0.0f;          // -100 .. 100
         float pitch = 0.0f;        // -24 .. 24 semitonos
         float fine = 0.0f;         // -100 .. 100 cents
-        float start = 0.0f;        // 0..1   (se guarda; se aplica en la Fase 5)
-        float lengthPct = 100.0f;  // %      (se guarda; se aplica en la Fase 5)
-        bool reverse = false;      //        (se guarda; se aplica en la Fase 5)
+
+        // Fase 5: procesamiento por golpe
+        float start = 0.0f;        // 0..1   (inicio del sample recortado)
+        float lengthPct = 100.0f;  // %      (duracion: 1..200%)
+        bool reverse = false;      // revertir sample
         bool mute = false;
         bool solo = false;
-        bool fxBypass = false;     //        (se guarda; se aplica en la Fase 5)
+        bool fxBypass = false;     // bypass de todos los efectos
+
+        // Compressor
+        float compThresholdDb = 0.0f;
+        float compRatio = 4.0f;
+        float compAttackMs = 1.0f;
+        float compReleaseMs = 50.0f;
+        float compKneeDb = 6.0f;
+        float compMakeupGainDb = 0.0f;
+        bool compEnabled = false;
+
+        // EQ
+        float eqLowFreq = 200.0f;
+        float eqLowGainDb = 0.0f;
+        float eqLowQ = 1.0f;
+        bool eqLowEnabled = false;
+        float eqMidFreq = 1000.0f;
+        float eqMidGainDb = 0.0f;
+        float eqMidQ = 1.0f;
+        bool eqMidEnabled = false;
+        float eqHighFreq = 5000.0f;
+        float eqHighGainDb = 0.0f;
+        float eqHighQ = 1.0f;
+        bool eqHighEnabled = false;
+
+        // Saturation
+        int satType = 0;           // 0=SoftClip, 1=HardClip, 2=Tube, 3=Tape, 4=WaveShaper
+        float satDrive = 1.0f;
+        float satMix = 1.0f;
+        float satOutputGainDb = 0.0f;
+        bool satEnabled = false;
     };
 
     struct Pattern

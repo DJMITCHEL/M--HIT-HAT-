@@ -3,11 +3,12 @@
 #include <climits>
 #include <cmath>
 
-void AudioEngine::prepare (double sr, int)
+void AudioEngine::prepare (double sr, int maxBlockSize)
 {
     sampleRate = sr;
     masterGain.reset (sr, 0.02);
     masterGain.setCurrentAndTargetValue (1.0f);
+    effectsEngine.prepare (sr, maxBlockSize);
     reset();
 }
 
@@ -19,6 +20,7 @@ void AudioEngine::reset()
     activeVoices.store (0);
     peakL.store (0.0f);
     peakR.store (0.0f);
+    effectsEngine.reset();
 }
 
 // ------------------------------------------------------------------ hilo de mensajes
@@ -167,6 +169,21 @@ void AudioEngine::startVoice (const mhat::TriggerParams& p) noexcept
     target->gainL = gain * std::cos (angle) * juce::MathConstants<float>::sqrt2;   // 0 dB en el centro
     target->gainR = gain * std::sin (angle) * juce::MathConstants<float>::sqrt2;
     target->startOrder = ++orderCounter;
+
+    // Fase 5: preparar buffer procesado si hay efectos
+    target->needsProcessing = !p.fxBypass && (
+        p.pitchSemis != 0.0f || p.fineCents != 0.0f ||
+        p.startPct > 0.0f || p.lengthPct != 100.0f ||
+        p.reverse ||
+        p.compEnabled ||
+        p.eqLowEnabled || p.eqMidEnabled || p.eqHighEnabled ||
+        p.satEnabled
+    );
+
+    if (target->needsProcessing)
+    {
+        p.applyToEffects (target->effectsParams);
+    }
 }
 
 void AudioEngine::handleMidi (const juce::MidiMessage& m) noexcept
@@ -196,7 +213,18 @@ void AudioEngine::renderVoices (float* left, float* right, int start, int num) n
         if (! v.active || v.buffer == nullptr)
             continue;
 
-        const int len = v.buffer->getNumSamples();
+        // Si necesita procesamiento y no lo hemos hecho aún, hacerlo ahora
+        if (v.needsProcessing && v.processedLen == 0)
+        {
+            v.processedBuffer.makeCopyOf (*v.buffer, true);
+            effectsEngine.setParams (v.effectsParams);
+            effectsEngine.processHit (v.processedBuffer);
+            v.processedLen = v.processedBuffer.getNumSamples();
+            v.buffer = &v.processedBuffer;
+            v.step = 1.0; // ya está procesado con pitch, step = 1
+        }
+
+        const int len = (v.processedLen > 0) ? v.processedLen : v.buffer->getNumSamples();
         const float* s0 = v.buffer->getReadPointer (0);
         const float* s1 = v.buffer->getNumChannels() > 1 ? v.buffer->getReadPointer (1) : s0;
 
@@ -206,6 +234,7 @@ void AudioEngine::renderVoices (float* left, float* right, int start, int num) n
             if (idx >= len - 1)
             {
                 v.active = false;
+                v.processedLen = 0; // reset para próxima vez
                 break;
             }
 

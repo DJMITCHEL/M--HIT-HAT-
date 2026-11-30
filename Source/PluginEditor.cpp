@@ -1,52 +1,23 @@
 #include "PluginEditor.h"
 #include "UI/SamplesPage.h"
 #include "UI/MidiPage.h"
+#include "UI/PitchPage.h"
+#include "UI/MixerPage.h"
+#include "UI/MasterPage.h"
 
-namespace
+void drawMeter (juce::Graphics& g, juce::Rectangle<int> r, float peak)
 {
-    // Pagina provisional: se sustituye por la pestana real en fases posteriores.
-    class PlaceholderPage : public juce::Component
-    {
-    public:
-        explicit PlaceholderPage (juce::String n) : name (std::move (n)) {}
+    const float db = juce::Decibels::gainToDecibels (peak, -60.0f);
+    const float norm = juce::jlimit (0.0f, 1.0f, juce::jmap (db, -60.0f, 0.0f, 0.0f, 1.0f));
 
-        void paint (juce::Graphics& g) override
-        {
-            auto area = getLocalBounds().toFloat().reduced (8.0f);
-            g.setColour (mhat::panel);
-            g.fillRoundedRectangle (area, 12.0f);
-            g.setColour (mhat::edge);
-            g.drawRoundedRectangle (area, 12.0f, 1.0f);
+    auto rf = r.toFloat();
+    g.setColour (mhat::edge);
+    g.fillRoundedRectangle (rf, 3.0f);
 
-            g.setColour (mhat::yellow);
-            g.setFont (28.0f);
-            g.drawText (name, getLocalBounds().removeFromTop (getHeight() / 2),
-                        juce::Justification::centredBottom);
-            g.setColour (juce::Colours::grey);
-            g.setFont (14.0f);
-            g.drawText ("Pendiente de implementar (fase posterior)",
-                        getLocalBounds().removeFromBottom (getHeight() / 2),
-                        juce::Justification::centredTop);
-        }
-
-    private:
-        juce::String name;
-    };
-
-    void drawMeter (juce::Graphics& g, juce::Rectangle<int> r, float peak)
-    {
-        const float db = juce::Decibels::gainToDecibels (peak, -60.0f);
-        const float norm = juce::jlimit (0.0f, 1.0f, juce::jmap (db, -60.0f, 0.0f, 0.0f, 1.0f));
-
-        auto rf = r.toFloat();
-        g.setColour (mhat::edge);
-        g.fillRoundedRectangle (rf, 3.0f);
-
-        g.setColour ((peak > 1.0f ? juce::Colours::red : mhat::yellow).withAlpha (0.25f));
-        g.fillRoundedRectangle (rf.withWidth (rf.getWidth() * norm).expanded (0.0f, 2.0f), 4.0f);
-        g.setColour (peak > 1.0f ? juce::Colours::red : mhat::yellow);
-        g.fillRoundedRectangle (rf.withWidth (rf.getWidth() * norm), 3.0f);
-    }
+    g.setColour ((peak > 1.0f ? juce::Colours::red : mhat::yellow).withAlpha (0.25f));
+    g.fillRoundedRectangle (rf.withWidth (rf.getWidth() * norm).expanded (0.0f, 2.0f), 4.0f);
+    g.setColour (peak > 1.0f ? juce::Colours::red : mhat::yellow);
+    g.fillRoundedRectangle (rf.withWidth (rf.getWidth() * norm), 3.0f);
 }
 
 MHatAudioProcessorEditor::MHatAudioProcessorEditor (MHatAudioProcessor& p)
@@ -54,15 +25,17 @@ MHatAudioProcessorEditor::MHatAudioProcessorEditor (MHatAudioProcessor& p)
 {
     setLookAndFeel (&laf);
     setSize (1000, 640);
+    setResizable (true, true);  // Permitir redimensionar
+    setResizeLimits (800, 500, 1920, 1200);  // Limites min/max
 
     tabs.addTab ("SAMPLES", mhat::bg, new SamplesPage (processor.getSampleManager()), true);
 
     tabs.addTab ("MIDI", mhat::bg,
                  new MidiPage (processor.getPatternEditor(), processor.getSampleManager()), true);
 
-    const char* names[] = { "PITCH", "MIXER", "MASTER" };
-    for (auto* n : names)
-        tabs.addTab (n, mhat::bg, new PlaceholderPage (n), true);
+    tabs.addTab ("PITCH", mhat::bg, new PitchPage (processor.getPatternEditor()), true);
+    tabs.addTab ("MIXER", mhat::bg, new MixerPage(), true);
+    tabs.addTab ("MASTER", mhat::bg, new MasterPage(), true);
 
     tabs.setTabBarDepth (36);
     tabs.setOutline (0);

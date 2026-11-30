@@ -49,6 +49,14 @@ if(NOT MHAT_ONLY_TESTS)
         Source/Midi/MidiPatternEditor.cpp
         Source/UI/SamplesPage.cpp
         Source/UI/MidiPage.cpp
+        Source/UI/PitchPage.cpp
+        Source/UI/MixerPage.cpp
+        Source/UI/MasterPage.cpp
+        Source/Processing/PitchEngine.h
+        Source/Processing/Compressor.h
+        Source/Processing/EQ.h
+        Source/Processing/Saturation.h
+        Source/Processing/EffectsEngine.h
         ${MHAT_CORE_SOURCES})
 
     target_compile_definitions(MHAT PUBLIC

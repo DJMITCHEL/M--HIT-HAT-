@@ -6,11 +6,13 @@
 #include <cstdint>
 #include <memory>
 #include "Trigger.h"
+#include "Processing/EffectsEngine.h"
 
 // Motor de audio de M-HAT.
 // Fase 2: voces, MIDI con precision de muestra, master, medidores.
 // Fase 3: slots dinamicos (hasta 92 = notas MIDI 36..127) con relevo SEGURO entre hilos.
 // Fase 4: golpes programados por el secuenciador con volumen, pan, pitch y fine propios.
+// Fase 5: procesamiento por golpe (PitchEngine, Compressor, EQ, Saturation).
 //
 // Relevo entre hilos (sin bloqueos en el hilo de audio):
 //  - El hilo de mensajes publica ordenes (cargar sonido, previsualizar) en una cola FIFO.
@@ -52,6 +54,12 @@ private:
         float gainL = 0.0f;
         float gainR = 0.0f;
         std::uint64_t startOrder = 0;
+
+        // Fase 5: buffer procesado por golpe (para efectos por voz)
+        juce::AudioBuffer<float> processedBuffer;
+        int processedLen = 0;
+        bool needsProcessing = false;
+        mhat::EffectsEngine::Params effectsParams;
     };
 
     struct Slot
@@ -89,6 +97,8 @@ private:
     std::array<Command, kQueueSize> incoming;
     std::array<std::shared_ptr<const juce::AudioBuffer<float>>, kQueueSize> outgoing;
     juce::CriticalSection producerLock;          // solo lo usan hilos que NO son de audio
+
+    mhat::EffectsEngine effectsEngine;
 
     std::atomic<float> peakL { 0.0f };
     std::atomic<float> peakR { 0.0f };

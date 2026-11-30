@@ -259,6 +259,37 @@ juce::ValueTree MidiPatternEditor::toValueTree() const
             ht.setProperty ("mute", h.mute, nullptr);
             ht.setProperty ("solo", h.solo, nullptr);
             ht.setProperty ("fxb", h.fxBypass, nullptr);
+
+            // Fase 5: Compressor
+            ht.setProperty ("compThresh", (double) h.compThresholdDb, nullptr);
+            ht.setProperty ("compRatio", (double) h.compRatio, nullptr);
+            ht.setProperty ("compAtt", (double) h.compAttackMs, nullptr);
+            ht.setProperty ("compRel", (double) h.compReleaseMs, nullptr);
+            ht.setProperty ("compKnee", (double) h.compKneeDb, nullptr);
+            ht.setProperty ("compGain", (double) h.compMakeupGainDb, nullptr);
+            ht.setProperty ("compEn", h.compEnabled, nullptr);
+
+            // Fase 5: EQ
+            ht.setProperty ("eqLFreq", (double) h.eqLowFreq, nullptr);
+            ht.setProperty ("eqLGain", (double) h.eqLowGainDb, nullptr);
+            ht.setProperty ("eqLQ", (double) h.eqLowQ, nullptr);
+            ht.setProperty ("eqLEn", h.eqLowEnabled, nullptr);
+            ht.setProperty ("eqMFreq", (double) h.eqMidFreq, nullptr);
+            ht.setProperty ("eqMGain", (double) h.eqMidGainDb, nullptr);
+            ht.setProperty ("eqMQ", (double) h.eqMidQ, nullptr);
+            ht.setProperty ("eqMEn", h.eqMidEnabled, nullptr);
+            ht.setProperty ("eqHFreq", (double) h.eqHighFreq, nullptr);
+            ht.setProperty ("eqHGain", (double) h.eqHighGainDb, nullptr);
+            ht.setProperty ("eqHQ", (double) h.eqHighQ, nullptr);
+            ht.setProperty ("eqHEn", h.eqHighEnabled, nullptr);
+
+            // Fase 5: Saturation
+            ht.setProperty ("satType", h.satType, nullptr);
+            ht.setProperty ("satDrive", (double) h.satDrive, nullptr);
+            ht.setProperty ("satMix", (double) h.satMix, nullptr);
+            ht.setProperty ("satGain", (double) h.satOutputGainDb, nullptr);
+            ht.setProperty ("satEn", h.satEnabled, nullptr);
+
             pt.appendChild (ht, nullptr);
         }
         t.appendChild (pt, nullptr);
@@ -318,6 +349,37 @@ void MidiPatternEditor::restore (const juce::ValueTree& t)
                     h.mute = (bool) ht.getProperty ("mute", false);
                     h.solo = (bool) ht.getProperty ("solo", false);
                     h.fxBypass = (bool) ht.getProperty ("fxb", false);
+
+                    // Fase 5: Compressor
+                    h.compThresholdDb = (float) (double) ht.getProperty ("compThresh", 0.0);
+                    h.compRatio = (float) (double) ht.getProperty ("compRatio", 4.0);
+                    h.compAttackMs = (float) (double) ht.getProperty ("compAtt", 1.0);
+                    h.compReleaseMs = (float) (double) ht.getProperty ("compRel", 50.0);
+                    h.compKneeDb = (float) (double) ht.getProperty ("compKnee", 6.0);
+                    h.compMakeupGainDb = (float) (double) ht.getProperty ("compGain", 0.0);
+                    h.compEnabled = (bool) ht.getProperty ("compEn", false);
+
+                    // Fase 5: EQ
+                    h.eqLowFreq = (float) (double) ht.getProperty ("eqLFreq", 200.0);
+                    h.eqLowGainDb = (float) (double) ht.getProperty ("eqLGain", 0.0);
+                    h.eqLowQ = (float) (double) ht.getProperty ("eqLQ", 1.0);
+                    h.eqLowEnabled = (bool) ht.getProperty ("eqLEn", false);
+                    h.eqMidFreq = (float) (double) ht.getProperty ("eqMFreq", 1000.0);
+                    h.eqMidGainDb = (float) (double) ht.getProperty ("eqMGain", 0.0);
+                    h.eqMidQ = (float) (double) ht.getProperty ("eqMQ", 1.0);
+                    h.eqMidEnabled = (bool) ht.getProperty ("eqMEn", false);
+                    h.eqHighFreq = (float) (double) ht.getProperty ("eqHFreq", 5000.0);
+                    h.eqHighGainDb = (float) (double) ht.getProperty ("eqHGain", 0.0);
+                    h.eqHighQ = (float) (double) ht.getProperty ("eqHQ", 1.0);
+                    h.eqHighEnabled = (bool) ht.getProperty ("eqHEn", false);
+
+                    // Fase 5: Saturation
+                    h.satType = (int) ht.getProperty ("satType", 0);
+                    h.satDrive = (float) (double) ht.getProperty ("satDrive", 1.0);
+                    h.satMix = (float) (double) ht.getProperty ("satMix", 1.0);
+                    h.satOutputGainDb = (float) (double) ht.getProperty ("satGain", 0.0);
+                    h.satEnabled = (bool) ht.getProperty ("satEn", false);
+
                     if (h.id <= 0) h.id = p.nextId;
                     p.nextId = juce::jmax (p.nextId, h.id + 1);
                     p.hits.push_back (h);
