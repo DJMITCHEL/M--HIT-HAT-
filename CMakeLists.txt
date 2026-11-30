@@ -81,3 +81,4 @@ target_include_directories(MyTarget PRIVATE ${CMAKE_SOURCE_DIR}/Processing)
 
 # Añadir los archivos fuente
 add_executable(MyTarget main.cpp Trigger.h AudioEngine.cpp SampleManager.cpp MidiPatternEditor.cpp PluginProcessor.cpp PluginEditor.cpp)
+cmake --build . --target clean
