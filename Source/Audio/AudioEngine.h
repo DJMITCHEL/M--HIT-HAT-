@@ -1,34 +1,36 @@
 #pragma once
+#include <juce_core/juce_core.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
 
-// Motor de audio de M-HAT (Fase 2).
-// - 10 slots de sonido, notas MIDI 36..45 -> slots 1..10.
-// - 32 voces polifonicas, disparo con precision de muestra.
-// - Interpolacion lineal y conversion de frecuencia de muestreo.
-// - Ganancia master suavizada y medidores de pico.
-// El hilo de audio no reserva memoria, no usa bloqueos ni accede a disco.
+// Motor de audio de M-HAT.
+// Fase 2: voces, MIDI con precision de muestra, master, medidores.
+// Fase 3: slots dinamicos (hasta 92 = notas MIDI 36..127) con relevo SEGURO entre hilos.
+//
+// Relevo entre hilos (sin bloqueos en el hilo de audio):
+//  - El hilo de mensajes publica ordenes (cargar sonido, previsualizar) en una cola FIFO.
+//  - El hilo de audio las aplica al inicio de cada bloque.
+//  - Los buffers sustituidos se devuelven por otra cola FIFO y se liberan en el hilo de mensajes,
+//    asi nunca se libera memoria en el hilo de audio.
 class AudioEngine
 {
 public:
-    static constexpr int kNumSlots  = 10;
+    static constexpr int kMaxSlots  = 92;
     static constexpr int kMaxVoices = 32;
     static constexpr int kFirstNote = 36;
 
     void prepare (double sampleRate, int maxBlockSize);
     void reset();
 
-    // NO apto para el hilo de audio: solo llamar con el audio parado (prepareToPlay).
-    // La Fase 3 lo sustituye por un relevo seguro entre hilos.
-    void setSlotBuffer (int slot, std::shared_ptr<const juce::AudioBuffer<float>> buffer, double bufferSampleRate);
+    // ---- Hilo de mensajes (cualquier hilo que NO sea el de audio) ----
+    bool postSetSlot (int slot, std::shared_ptr<const juce::AudioBuffer<float>> buffer, double bufferSampleRate);
+    bool postTrigger (int slot, float velocity);
+    void releaseRetiredBuffers();
 
-    // SONIDOS DE PRUEBA SINTETICOS (ruido filtrado). Solo para verificar el motor.
-    // No son tus sonidos: la Fase 3 los reemplaza por tus WAV.
-    void loadTestSamples();
-
+    // ---- Hilo de audio ----
     void setMasterGainDb (float db) noexcept;
     void processBlock (juce::AudioBuffer<float>& output, const juce::MidiBuffer& midi) noexcept;
 
@@ -54,15 +56,35 @@ private:
         double sampleRate = 44100.0;
     };
 
+    struct Command
+    {
+        enum Type { None, SetSlot, Trigger };
+        Type type = None;
+        int slot = 0;
+        float velocity = 1.0f;
+        double sampleRate = 44100.0;
+        std::shared_ptr<const juce::AudioBuffer<float>> buffer;
+    };
+
+    bool postCommand (Command&& c);
+    void applyCommands() noexcept;
     void handleMidi (const juce::MidiMessage& m) noexcept;
     void startVoice (int note, float velocity) noexcept;
     void renderVoices (float* left, float* right, int start, int num) noexcept;
 
-    std::array<Slot, kNumSlots> slots;
+    static constexpr int kQueueSize = 512;
+
+    std::array<Slot, kMaxSlots> slots;          // propiedad exclusiva del hilo de audio
     std::array<Voice, kMaxVoices> voices;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> masterGain;
     double sampleRate = 44100.0;
     std::uint64_t orderCounter = 0;
+
+    juce::AbstractFifo incomingFifo { kQueueSize };
+    juce::AbstractFifo outgoingFifo { kQueueSize };
+    std::array<Command, kQueueSize> incoming;
+    std::array<std::shared_ptr<const juce::AudioBuffer<float>>, kQueueSize> outgoing;
+    juce::CriticalSection producerLock;          // solo lo usan hilos que NO son de audio
 
     std::atomic<float> peakL { 0.0f };
     std::atomic<float> peakR { 0.0f };

@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "UI/SamplesPage.h"
 
 namespace
 {
@@ -53,7 +54,9 @@ MHatAudioProcessorEditor::MHatAudioProcessorEditor (MHatAudioProcessor& p)
     setLookAndFeel (&laf);
     setSize (1000, 640);
 
-    const char* names[] = { "SAMPLES", "MIDI", "PITCH", "MIXER", "MASTER" };
+    tabs.addTab ("SAMPLES", mhat::bg, new SamplesPage (processor.getSampleManager()), true);
+
+    const char* names[] = { "MIDI", "PITCH", "MIXER", "MASTER" };
     for (auto* n : names)
         tabs.addTab (n, mhat::bg, new PlaceholderPage (n), true);
 
@@ -81,6 +84,7 @@ MHatAudioProcessorEditor::~MHatAudioProcessorEditor()
 
 void MHatAudioProcessorEditor::timerCallback()
 {
+    processor.getEngine().releaseRetiredBuffers();
     const float l = processor.getEngine().takePeakL();
     const float r = processor.getEngine().takePeakR();
     shownL = juce::jmax (l, shownL * 0.85f);

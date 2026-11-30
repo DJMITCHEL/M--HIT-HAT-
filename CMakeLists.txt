@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(MHAT VERSION 0.2.0 LANGUAGES C CXX)
+project(MHAT VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,7 +27,9 @@ juce_add_plugin(MHAT
 target_sources(MHAT PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/Audio/AudioEngine.cpp)
+    Source/Audio/AudioEngine.cpp
+    Source/Sampler/SampleManager.cpp
+    Source/UI/SamplesPage.cpp)
 
 target_compile_definitions(MHAT PUBLIC
     JUCE_WEB_BROWSER=0
@@ -37,6 +39,7 @@ target_compile_definitions(MHAT PUBLIC
 target_link_libraries(MHAT
     PRIVATE
         juce::juce_audio_utils
+        juce::juce_audio_formats
         juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags

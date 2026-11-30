@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Audio/AudioEngine.h"
+#include "Sampler/SampleManager.h"
 
 class MHatAudioProcessor : public juce::AudioProcessor
 {
@@ -32,6 +33,7 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     AudioEngine& getEngine() noexcept { return engine; }
+    SampleManager& getSampleManager() noexcept { return sampleManager; }
 
     juce::AudioProcessorValueTreeState apvts;
 
@@ -39,6 +41,7 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     AudioEngine engine;
+    SampleManager sampleManager { engine };
     std::atomic<float>* masterParam = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MHatAudioProcessor)

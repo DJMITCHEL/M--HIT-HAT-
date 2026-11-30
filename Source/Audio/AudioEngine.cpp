@@ -20,39 +20,108 @@ void AudioEngine::reset()
     peakR.store (0.0f);
 }
 
-void AudioEngine::setSlotBuffer (int slot, std::shared_ptr<const juce::AudioBuffer<float>> buffer, double bufferSampleRate)
-{
-    if (slot < 0 || slot >= kNumSlots)
-        return;
+// ------------------------------------------------------------------ hilo de mensajes
 
-    reset(); // las voces guardan punteros a los buffers: se paran antes de cambiarlos
-    slots[(size_t) slot].buffer = std::move (buffer);
-    slots[(size_t) slot].sampleRate = bufferSampleRate;
+bool AudioEngine::postCommand (Command&& c)
+{
+    const juce::ScopedLock sl (producerLock);
+    releaseRetiredBuffers();
+
+    int s1, sz1, s2, sz2;
+    incomingFifo.prepareToWrite (1, s1, sz1, s2, sz2);
+    if (sz1 <= 0)
+        return false;
+
+    incoming[(size_t) s1] = std::move (c);
+    incomingFifo.finishedWrite (1);
+    return true;
 }
 
-void AudioEngine::loadTestSamples()
+bool AudioEngine::postSetSlot (int slot, std::shared_ptr<const juce::AudioBuffer<float>> buffer, double bufferSampleRate)
 {
-    juce::Random rng (12345);
+    if (slot < 0 || slot >= kMaxSlots)
+        return false;
 
-    for (int s = 0; s < kNumSlots; ++s)
+    Command c;
+    c.type = Command::SetSlot;
+    c.slot = slot;
+    c.sampleRate = bufferSampleRate;
+    c.buffer = std::move (buffer);
+    return postCommand (std::move (c));
+}
+
+bool AudioEngine::postTrigger (int slot, float velocity)
+{
+    if (slot < 0 || slot >= kMaxSlots)
+        return false;
+
+    Command c;
+    c.type = Command::Trigger;
+    c.slot = slot;
+    c.velocity = velocity;
+    return postCommand (std::move (c));
+}
+
+void AudioEngine::releaseRetiredBuffers()
+{
+    const juce::ScopedLock sl (producerLock);
+
+    for (;;)
     {
-        const double lengthSec = (s % 3 == 2) ? 0.35 : 0.08 + 0.02 * (double) (s % 3);
-        const int n = (int) (lengthSec * sampleRate);
-        auto buf = std::make_shared<juce::AudioBuffer<float>> (1, n);
-        auto* d = buf->getWritePointer (0);
-        const float decay = (float) (lengthSec * 0.25);
-        float prev = 0.0f;
+        int s1, sz1, s2, sz2;
+        outgoingFifo.prepareToRead (1, s1, sz1, s2, sz2);
+        if (sz1 <= 0)
+            break;
 
-        for (int i = 0; i < n; ++i)
+        outgoing[(size_t) s1].reset();   // la memoria se libera AQUI (hilo de mensajes)
+        outgoingFifo.finishedRead (1);
+    }
+}
+
+// ------------------------------------------------------------------ hilo de audio
+
+void AudioEngine::applyCommands() noexcept
+{
+    for (;;)
+    {
+        int s1, sz1, s2, sz2;
+        incomingFifo.prepareToRead (1, s1, sz1, s2, sz2);
+        if (sz1 <= 0)
+            break;
+
+        Command& c = incoming[(size_t) s1];
+        const bool validSlot = c.slot >= 0 && c.slot < kMaxSlots;
+
+        if (validSlot && c.type == Command::SetSlot)
         {
-            const float t = (float) i / (float) sampleRate;
-            const float x = rng.nextFloat() * 2.0f - 1.0f;
-            const float hp = x - prev; // filtro paso alto simple: sonido tipo "hat"
-            prev = x;
-            d[i] = hp * 0.5f * std::exp (-t / decay);
+            auto& slot = slots[(size_t) c.slot];
+
+            if (slot.buffer != nullptr)
+            {
+                int o1, osz1, o2, osz2;
+                outgoingFifo.prepareToWrite (1, o1, osz1, o2, osz2);
+                if (osz1 <= 0)
+                    break; // no hay hueco para devolver el buffer viejo: reintentar en el proximo bloque
+
+                const auto* old = slot.buffer.get();
+                for (auto& v : voices)
+                    if (v.buffer == old)
+                        v.active = false;
+
+                outgoing[(size_t) o1] = std::move (slot.buffer);
+                outgoingFifo.finishedWrite (1);
+            }
+
+            slot.buffer = std::move (c.buffer);
+            slot.sampleRate = c.sampleRate;
+        }
+        else if (validSlot && c.type == Command::Trigger)
+        {
+            startVoice (kFirstNote + c.slot, c.velocity);
         }
 
-        setSlotBuffer (s, buf, sampleRate);
+        c.type = Command::None;
+        incomingFifo.finishedRead (1);
     }
 }
 
@@ -64,7 +133,7 @@ void AudioEngine::setMasterGainDb (float db) noexcept
 void AudioEngine::startVoice (int note, float velocity) noexcept
 {
     const int slotIndex = note - kFirstNote;
-    if (slotIndex < 0 || slotIndex >= kNumSlots)
+    if (slotIndex < 0 || slotIndex >= kMaxSlots)
         return;
 
     auto& slot = slots[(size_t) slotIndex];
@@ -147,6 +216,7 @@ void AudioEngine::renderVoices (float* left, float* right, int start, int num) n
 
 void AudioEngine::processBlock (juce::AudioBuffer<float>& output, const juce::MidiBuffer& midi) noexcept
 {
+    applyCommands();
     output.clear();
 
     const int numSamples = output.getNumSamples();

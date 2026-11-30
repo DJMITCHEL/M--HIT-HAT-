@@ -20,7 +20,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout MHatAudioProcessor::createLa
 void MHatAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     engine.prepare (sampleRate, samplesPerBlock);
-    engine.loadTestSamples(); // FASE 2: sonidos sinteticos de prueba (Fase 3 -> tus WAV)
 }
 
 bool MHatAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -43,6 +42,8 @@ juce::AudioProcessorEditor* MHatAudioProcessor::createEditor()
 void MHatAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
+    state.removeChild (state.getChildWithName ("SAMPLES"), nullptr);
+    state.appendChild (sampleManager.toValueTree(), nullptr);
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     copyXmlToBinary (*xml, destData);
 }
@@ -51,7 +52,11 @@ void MHatAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     std::unique_ptr<juce::XmlElement> xml (getXmlFromBinary (data, sizeInBytes));
     if (xml != nullptr && xml->hasTagName (apvts.state.getType()))
-        apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    {
+        auto tree = juce::ValueTree::fromXml (*xml);
+        apvts.replaceState (tree);
+        sampleManager.restoreFromValueTree (tree.getChildWithName ("SAMPLES"));
+    }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
