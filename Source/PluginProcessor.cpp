@@ -5,6 +5,7 @@ MHatAudioProcessor::MHatAudioProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "STATE", createLayout())
 {
+    masterParam = apvts.getRawParameterValue ("master");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout MHatAudioProcessor::createLayout()
@@ -16,18 +17,22 @@ juce::AudioProcessorValueTreeState::ParameterLayout MHatAudioProcessor::createLa
     return layout;
 }
 
-void MHatAudioProcessor::prepareToPlay (double, int) {}
+void MHatAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    engine.prepare (sampleRate, samplesPerBlock);
+    engine.loadTestSamples(); // FASE 2: sonidos sinteticos de prueba (Fase 3 -> tus WAV)
+}
 
 bool MHatAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
 }
 
-void MHatAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void MHatAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
-    // FASE 1: el motor de audio aun no existe, la salida es silencio.
-    buffer.clear();
+    engine.setMasterGainDb (masterParam->load());
+    engine.processBlock (buffer, midiMessages);
 }
 
 juce::AudioProcessorEditor* MHatAudioProcessor::createEditor()
