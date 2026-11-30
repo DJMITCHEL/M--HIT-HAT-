@@ -31,7 +31,26 @@ void MHatAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 {
     juce::ScopedNoDenormals noDenormals;
     engine.setMasterGainDb (masterParam->load());
-    engine.processBlock (buffer, midiMessages);
+
+    // Transporte del host (FL Studio): reproduccion, posicion en negras y BPM.
+    mhat::TransportInfo ti;
+    if (auto* ph = getPlayHead())
+    {
+        const auto pos = ph->getPosition();
+        if (pos.hasValue())
+        {
+            ti.playing = pos->getIsPlaying();
+
+            const auto ppq = pos->getPpqPosition();
+            if (ppq.hasValue()) { ti.hasPpq = true; ti.ppq = *ppq; }
+
+            const auto bpm = pos->getBpm();
+            if (bpm.hasValue()) { ti.hasBpm = true; ti.bpm = *bpm; }
+        }
+    }
+
+    const int numHits = midiEngine.process (ti, buffer.getNumSamples(), getSampleRate());
+    engine.processBlock (buffer, midiMessages, midiEngine.scheduled(), numHits);
 }
 
 juce::AudioProcessorEditor* MHatAudioProcessor::createEditor()
@@ -43,7 +62,9 @@ void MHatAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.removeChild (state.getChildWithName ("SAMPLES"), nullptr);
+    state.removeChild (state.getChildWithName ("PATTERNS"), nullptr);
     state.appendChild (sampleManager.toValueTree(), nullptr);
+    state.appendChild (patternEditor.toValueTree(), nullptr);
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     copyXmlToBinary (*xml, destData);
 }
@@ -56,6 +77,7 @@ void MHatAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
         auto tree = juce::ValueTree::fromXml (*xml);
         apvts.replaceState (tree);
         sampleManager.restoreFromValueTree (tree.getChildWithName ("SAMPLES"));
+        patternEditor.restore (tree.getChildWithName ("PATTERNS"));
     }
 }
 

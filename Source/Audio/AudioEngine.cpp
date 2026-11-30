@@ -1,5 +1,6 @@
 #include "AudioEngine.h"
 #include <algorithm>
+#include <climits>
 #include <cmath>
 
 void AudioEngine::prepare (double sr, int)
@@ -101,7 +102,7 @@ void AudioEngine::applyCommands() noexcept
                 int o1, osz1, o2, osz2;
                 outgoingFifo.prepareToWrite (1, o1, osz1, o2, osz2);
                 if (osz1 <= 0)
-                    break; // no hay hueco para devolver el buffer viejo: reintentar en el proximo bloque
+                    break; // sin hueco para devolver el buffer viejo: reintentar en el proximo bloque
 
                 const auto* old = slot.buffer.get();
                 for (auto& v : voices)
@@ -117,7 +118,10 @@ void AudioEngine::applyCommands() noexcept
         }
         else if (validSlot && c.type == Command::Trigger)
         {
-            startVoice (kFirstNote + c.slot, c.velocity);
+            mhat::TriggerParams p;
+            p.slot = c.slot;
+            p.velocity = c.velocity;
+            startVoice (p);
         }
 
         c.type = Command::None;
@@ -130,26 +134,21 @@ void AudioEngine::setMasterGainDb (float db) noexcept
     masterGain.setTargetValue (juce::Decibels::decibelsToGain (db, -59.9f));
 }
 
-void AudioEngine::startVoice (int note, float velocity) noexcept
+void AudioEngine::startVoice (const mhat::TriggerParams& p) noexcept
 {
-    const int slotIndex = note - kFirstNote;
-    if (slotIndex < 0 || slotIndex >= kMaxSlots)
+    if (p.slot < 0 || p.slot >= kMaxSlots)
         return;
 
-    auto& slot = slots[(size_t) slotIndex];
+    auto& slot = slots[(size_t) p.slot];
     if (slot.buffer == nullptr || slot.buffer->getNumSamples() < 2)
         return;
 
+    // Siempre polifonico (los rolls no se cortan entre si). Si no hay voz libre: roba la mas antigua.
     Voice* target = nullptr;
+    for (auto& v : voices)
+        if (! v.active) { target = &v; break; }
 
-    for (auto& v : voices)               // misma nota: se reinicia
-        if (v.active && v.note == note) { target = &v; break; }
-
-    if (target == nullptr)               // voz libre
-        for (auto& v : voices)
-            if (! v.active) { target = &v; break; }
-
-    if (target == nullptr)               // robo de voz: la mas antigua
+    if (target == nullptr)
     {
         target = &voices[0];
         for (auto& v : voices)
@@ -157,12 +156,16 @@ void AudioEngine::startVoice (int note, float velocity) noexcept
                 target = &v;
     }
 
+    const double semis = (double) p.pitchSemis + (double) p.fineCents / 100.0;
+    const float gain = p.velocity * juce::Decibels::decibelsToGain (p.volumeDb, -60.0f);
+    const float angle = (juce::jlimit (-100.0f, 100.0f, p.pan) + 100.0f) / 200.0f * juce::MathConstants<float>::halfPi;
+
     target->active = true;
-    target->note = note;
     target->buffer = slot.buffer.get();
     target->position = 0.0;
-    target->step = slot.sampleRate / sampleRate;
-    target->gain = velocity;
+    target->step = slot.sampleRate / sampleRate * std::pow (2.0, semis / 12.0);
+    target->gainL = gain * std::cos (angle) * juce::MathConstants<float>::sqrt2;   // 0 dB en el centro
+    target->gainR = gain * std::sin (angle) * juce::MathConstants<float>::sqrt2;
     target->startOrder = ++orderCounter;
 }
 
@@ -170,7 +173,10 @@ void AudioEngine::handleMidi (const juce::MidiMessage& m) noexcept
 {
     if (m.isNoteOn())
     {
-        startVoice (m.getNoteNumber(), m.getFloatVelocity());
+        mhat::TriggerParams p;
+        p.slot = m.getNoteNumber() - kFirstNote;
+        p.velocity = m.getFloatVelocity();
+        startVoice (p);
     }
     else if (m.isAllNotesOff() || m.isAllSoundOff())
     {
@@ -207,14 +213,15 @@ void AudioEngine::renderVoices (float* left, float* right, int start, int num) n
             const float a = s0[idx] + (s0[idx + 1] - s0[idx]) * frac;
             const float b = s1[idx] + (s1[idx + 1] - s1[idx]) * frac;
 
-            left[start + i]  += a * v.gain;
-            right[start + i] += b * v.gain;
+            left[start + i]  += a * v.gainL;
+            right[start + i] += b * v.gainR;
             v.position += v.step;
         }
     }
 }
 
-void AudioEngine::processBlock (juce::AudioBuffer<float>& output, const juce::MidiBuffer& midi) noexcept
+void AudioEngine::processBlock (juce::AudioBuffer<float>& output, const juce::MidiBuffer& midi,
+                                const mhat::ScheduledHit* hits, int numHits) noexcept
 {
     applyCommands();
     output.clear();
@@ -227,12 +234,34 @@ void AudioEngine::processBlock (juce::AudioBuffer<float>& output, const juce::Mi
     float* r = output.getWritePointer (1);
 
     int pos = 0;
-    for (const auto metadata : midi)
+    int hi = 0;
+    auto it = midi.begin();
+    const auto endIt = midi.end();
+
+    for (;;)
     {
-        const int eventPos = juce::jlimit (pos, numSamples, metadata.samplePosition);
-        renderVoices (l, r, pos, eventPos - pos);
-        pos = eventPos;
-        handleMidi (metadata.getMessage());
+        const int nextMidi = (it != endIt) ? juce::jlimit (0, numSamples, (*it).samplePosition) : INT_MAX;
+        const int nextHit  = (hits != nullptr && hi < numHits) ? juce::jlimit (0, numSamples, hits[hi].offset) : INT_MAX;
+
+        if (nextMidi == INT_MAX && nextHit == INT_MAX)
+            break;
+
+        const bool takeHit = nextHit <= nextMidi;
+        const int p = takeHit ? nextHit : nextMidi;
+
+        renderVoices (l, r, pos, p - pos);
+        pos = p;
+
+        if (takeHit)
+        {
+            startVoice (hits[hi].params);
+            ++hi;
+        }
+        else
+        {
+            handleMidi ((*it).getMessage());
+            ++it;
+        }
     }
     renderVoices (l, r, pos, numSamples - pos);
 

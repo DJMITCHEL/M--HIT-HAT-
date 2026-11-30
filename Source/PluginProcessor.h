@@ -2,6 +2,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Audio/AudioEngine.h"
 #include "Sampler/SampleManager.h"
+#include "Midi/MidiEngine.h"
+#include "Midi/MidiPatternEditor.h"
 
 class MHatAudioProcessor : public juce::AudioProcessor
 {
@@ -34,6 +36,7 @@ public:
 
     AudioEngine& getEngine() noexcept { return engine; }
     SampleManager& getSampleManager() noexcept { return sampleManager; }
+    MidiPatternEditor& getPatternEditor() noexcept { return patternEditor; }
 
     juce::AudioProcessorValueTreeState apvts;
 
@@ -42,6 +45,8 @@ private:
 
     AudioEngine engine;
     SampleManager sampleManager { engine };
+    mhat::MidiEngine midiEngine;
+    MidiPatternEditor patternEditor { midiEngine };
     std::atomic<float>* masterParam = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MHatAudioProcessor)

@@ -5,16 +5,17 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include "Trigger.h"
 
 // Motor de audio de M-HAT.
 // Fase 2: voces, MIDI con precision de muestra, master, medidores.
 // Fase 3: slots dinamicos (hasta 92 = notas MIDI 36..127) con relevo SEGURO entre hilos.
+// Fase 4: golpes programados por el secuenciador con volumen, pan, pitch y fine propios.
 //
 // Relevo entre hilos (sin bloqueos en el hilo de audio):
 //  - El hilo de mensajes publica ordenes (cargar sonido, previsualizar) en una cola FIFO.
 //  - El hilo de audio las aplica al inicio de cada bloque.
-//  - Los buffers sustituidos se devuelven por otra cola FIFO y se liberan en el hilo de mensajes,
-//    asi nunca se libera memoria en el hilo de audio.
+//  - Los buffers sustituidos se devuelven por otra cola FIFO y se liberan en el hilo de mensajes.
 class AudioEngine
 {
 public:
@@ -32,7 +33,10 @@ public:
 
     // ---- Hilo de audio ----
     void setMasterGainDb (float db) noexcept;
-    void processBlock (juce::AudioBuffer<float>& output, const juce::MidiBuffer& midi) noexcept;
+
+    // 'hits' son los golpes que el secuenciador programa en este bloque (ordenados por offset).
+    void processBlock (juce::AudioBuffer<float>& output, const juce::MidiBuffer& midi,
+                       const mhat::ScheduledHit* hits, int numHits) noexcept;
 
     float takePeakL() noexcept { return peakL.exchange (0.0f); }
     float takePeakR() noexcept { return peakR.exchange (0.0f); }
@@ -42,11 +46,11 @@ private:
     struct Voice
     {
         bool active = false;
-        int note = -1;
         const juce::AudioBuffer<float>* buffer = nullptr;
         double position = 0.0;
         double step = 1.0;
-        float gain = 0.0f;
+        float gainL = 0.0f;
+        float gainR = 0.0f;
         std::uint64_t startOrder = 0;
     };
 
@@ -69,7 +73,7 @@ private:
     bool postCommand (Command&& c);
     void applyCommands() noexcept;
     void handleMidi (const juce::MidiMessage& m) noexcept;
-    void startVoice (int note, float velocity) noexcept;
+    void startVoice (const mhat::TriggerParams& p) noexcept;
     void renderVoices (float* left, float* right, int start, int num) noexcept;
 
     static constexpr int kQueueSize = 512;

@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "UI/SamplesPage.h"
+#include "UI/MidiPage.h"
 
 namespace
 {
@@ -56,7 +57,10 @@ MHatAudioProcessorEditor::MHatAudioProcessorEditor (MHatAudioProcessor& p)
 
     tabs.addTab ("SAMPLES", mhat::bg, new SamplesPage (processor.getSampleManager()), true);
 
-    const char* names[] = { "MIDI", "PITCH", "MIXER", "MASTER" };
+    tabs.addTab ("MIDI", mhat::bg,
+                 new MidiPage (processor.getPatternEditor(), processor.getSampleManager()), true);
+
+    const char* names[] = { "PITCH", "MIXER", "MASTER" };
     for (auto* n : names)
         tabs.addTab (n, mhat::bg, new PlaceholderPage (n), true);
 

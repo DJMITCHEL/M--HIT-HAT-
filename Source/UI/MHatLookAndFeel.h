@@ -21,6 +21,15 @@ public:
         setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
         setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
         setColour (juce::Label::textColourId, juce::Colours::white);
+        setColour (juce::Slider::thumbColourId, mhat::yellow);
+        setColour (juce::Slider::trackColourId, mhat::yellow);
+        setColour (juce::Slider::backgroundColourId, mhat::edge);
+        setColour (juce::ComboBox::backgroundColourId, mhat::edge);
+        setColour (juce::ComboBox::textColourId, juce::Colours::white);
+        setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
+        setColour (juce::ComboBox::arrowColourId, mhat::yellow);
+        setColour (juce::PopupMenu::backgroundColourId, mhat::panel);
+        setColour (juce::ListBox::backgroundColourId, mhat::panel);
     }
 
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
